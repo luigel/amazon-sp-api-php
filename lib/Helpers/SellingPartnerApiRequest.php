@@ -103,7 +103,10 @@ trait SellingPartnerApiRequest
             try {
                 $response = $this->client->send($request, $options);
             } catch (RequestException $e) {
-                throw new ApiException("[{$e->getCode()}] {$e->getResponse()->getBody()->getContents()}", $e->getCode(), $e->getResponse() ? $e->getResponse()->getHeaders() : null, $e->getResponse() ? $e->getResponse()->getBody()->getContents() : null);
+                // The response is null when the request failed before a reply arrived.
+                $errorResponse = $e->getResponse();
+                $errorBody = $errorResponse ? $errorResponse->getBody()->getContents() : null;
+                throw new ApiException("[{$e->getCode()}] ".($errorBody ?? $e->getMessage()), $e->getCode(), $errorResponse ? $errorResponse->getHeaders() : null, $errorBody);
             }
             $statusCode = $response->getStatusCode();
             if ($statusCode < 200 || $statusCode > 299) {
@@ -192,7 +195,11 @@ trait SellingPartnerApiRequest
                     ];
                 },
                 function ($exception) {
-                    $response = $exception->getResponse();
+                    // Guzzle 7's ConnectException has no getResponse().
+                    $response = $exception instanceof RequestException ? $exception->getResponse() : null;
+                    if (!$response) {
+                        throw new ApiException("[{$exception->getCode()}] {$exception->getMessage()}", $exception->getCode(), null, null);
+                    }
                     $statusCode = $response->getStatusCode();
                     throw new ApiException(sprintf('[%d] Error connecting to the API (%s)', $statusCode, $exception->getRequest()->getUri()), $statusCode, $response->getHeaders(), $response->getBody());
                 }
